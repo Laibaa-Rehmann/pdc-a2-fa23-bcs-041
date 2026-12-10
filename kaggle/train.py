@@ -117,18 +117,65 @@ if ckpt is None:                                   # FIRST RUN
                "gpus": ngpu, "train_minutes": round((time.time() - t0) / 60, 1), "student_id": STUDENT_ID}
 else:                                              # RETRAIN
     print("MODE: retrain from", ckpt)
-    bcsv = sorted(glob.glob("/kaggle/input/**/batch_*.csv", recursive=True))[-1]
-    rows = list(csv.DictReader(open(bcsv)))
-    items = [(r["image_id"].strip(), cidx[r["label"].strip()]) for r in rows]
-    items += random.Random(time.time()).sample(train_items, 30000)
-    net, base = build(ngpu, pretrained=False, state=torch.load(ckpt, map_location="cpu"))
-    train(net, items, EPOCHS_RETRAIN, 0.0003)
-    acc = evaluate(net)
-    om = find_one("/kaggle/input/**/metrics.json")
-    metrics = json.load(open(om)) if om else {"gpus": 2, "train_minutes": 60.0}
-    metrics.update({"accuracy": round(acc, 4), "model_version": "pending",
-                    "trained_on_batch": os.path.basename(bcsv)[:-4], "student_id": STUDENT_ID})
 
-torch.save(base.state_dict(), f"{OUT}/model.pt")
-json.dump(metrics, open(f"{OUT}/metrics.json", "w"))
-print("METRICS:", metrics)
+    # Always use the specifically uploaded latest batch
+    bcsv = find_one("/kaggle/input/**/zz_latest_batch.csv")
+
+    if bcsv is None:
+        raise FileNotFoundError(
+            "Latest uploaded batch not found: zz_latest_batch.csv"
+        )
+
+    # Read the original batch name
+    marker = find_one("/kaggle/input/**/latest_batch.txt")
+
+    if marker is None:
+        raise FileNotFoundError(
+            "latest_batch.txt not found in Kaggle input"
+        )
+
+    batch_name = open(marker).read().strip()
+
+    if not batch_name:
+        raise ValueError("latest_batch.txt is empty")
+
+    print("Using batch:", batch_name, flush=True)
+    print("Batch CSV:", bcsv, flush=True)
+
+    rows = list(csv.DictReader(open(bcsv)))
+
+    items = [
+        (r["image_id"].strip(), cidx[r["label"].strip()])
+        for r in rows
+    ]
+
+    print("New batch rows:", len(items), flush=True)
+
+    # Add 30,000 randomly sampled Food-101 training images
+    items += random.Random(time.time()).sample(train_items, 30000)
+
+    print("Total retraining samples:", len(items), flush=True)
+
+    net, base = build(
+        ngpu,
+        pretrained=False,
+        state=torch.load(ckpt, map_location="cpu")
+    )
+
+    train(net, items, EPOCHS_RETRAIN, 0.0003)
+
+    acc = evaluate(net)
+
+    om = find_one("/kaggle/input/**/metrics.json")
+
+    metrics = json.load(open(om)) if om else {
+        "gpus": 2,
+        "train_minutes": 60.0
+    }
+
+    metrics.update({
+        "accuracy": round(acc, 4),
+        "model_version": "pending",
+        "trained_on_batch": batch_name,
+        "student_id": STUDENT_ID
+    })
