@@ -179,3 +179,11 @@ else:                                              # RETRAIN
         "trained_on_batch": batch_name,
         "student_id": STUDENT_ID
     })
+
+    metrics["gpus"] = ngpu
+    metrics["train_minutes"] = round((time.time() - t0) / 60, 1)
+
+# Save model and metrics for both first training and retraining
+torch.save(base.state_dict(), f"{OUT}/model.pt")
+json.dump(metrics, open(f"{OUT}/metrics.json", "w"))
+print("METRICS:", metrics, flush=True)
