@@ -122,7 +122,7 @@ else:                                              # RETRAIN
     items = [(r["image_id"].strip(), cidx[r["label"].strip()]) for r in rows]
     items += random.Random(time.time()).sample(train_items, 30000)
     net, base = build(ngpu, pretrained=False, state=torch.load(ckpt, map_location="cpu"))
-    train(net, items, EPOCHS_RETRAIN, 0.003)
+    train(net, items, EPOCHS_RETRAIN, 0.0003)
     acc = evaluate(net)
     om = find_one("/kaggle/input/**/metrics.json")
     metrics = json.load(open(om)) if om else {"gpus": 2, "train_minutes": 60.0}
