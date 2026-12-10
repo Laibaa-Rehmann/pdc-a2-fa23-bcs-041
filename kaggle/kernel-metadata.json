@@ -1,0 +1,5 @@
+{"id": "disasterxbc/food101-train", "title": "food101-train",
+ "code_file": "train.py", "language": "python", "kernel_type": "script",
+ "is_private": true, "enable_gpu": true, "enable_internet": true,
+ "dataset_sources": ["dansbecker/food-101",
+                     "disasterxbc/food101-batches", "disasterxbc/food101-ckpt"]}
