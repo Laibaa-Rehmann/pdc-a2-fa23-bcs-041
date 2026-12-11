@@ -120,58 +120,38 @@ else:                                              # RETRAIN
 
     # Always use the specifically uploaded latest batch
     bcsv = find_one("/kaggle/input/**/zz_latest_batch.csv")
-
     if bcsv is None:
-        raise FileNotFoundError(
-            "Latest uploaded batch not found: zz_latest_batch.csv"
-        )
+        raise FileNotFoundError("Latest uploaded batch not found: zz_latest_batch.csv")
 
     # Read the original batch name
     marker = find_one("/kaggle/input/**/latest_batch.txt")
-
     if marker is None:
-        raise FileNotFoundError(
-            "latest_batch.txt not found in Kaggle input"
-        )
-
+        raise FileNotFoundError("latest_batch.txt not found in Kaggle input")
     batch_name = open(marker).read().strip()
-
     if not batch_name:
         raise ValueError("latest_batch.txt is empty")
 
     print("Using batch:", batch_name, flush=True)
     print("Batch CSV:", bcsv, flush=True)
 
-    rows = list(csv.DictReader(open(bcsv)))
+    # utf-8-sig handles a possible BOM in the grader's CSV
+    with open(bcsv, newline="", encoding="utf-8-sig") as fh:
+        rows = [r for r in csv.DictReader(fh) if r.get("image_id") and r.get("label")]
 
-    items = [
-        (r["image_id"].strip(), cidx[r["label"].strip()])
-        for r in rows
-    ]
-
+    items = [(r["image_id"].strip(), cidx[r["label"].strip()]) for r in rows]
     print("New batch rows:", len(items), flush=True)
 
     # Add 30,000 randomly sampled Food-101 training images
     items += random.Random(time.time()).sample(train_items, 30000)
-
     print("Total retraining samples:", len(items), flush=True)
 
-    net, base = build(
-        ngpu,
-        pretrained=False,
-        state=torch.load(ckpt, map_location="cpu")
-    )
-
+    net, base = build(ngpu, pretrained=False, state=torch.load(ckpt, map_location="cpu"))
     train(net, items, EPOCHS_RETRAIN, 0.0003)
-
     acc = evaluate(net)
 
+    # Keep gpus and train_minutes from the FIRST run (assignment requirement)
     om = find_one("/kaggle/input/**/metrics.json")
-
-    metrics = json.load(open(om)) if om else {
-        "gpus": 2,
-        "train_minutes": 60.0
-    }
+    metrics = json.load(open(om)) if om else {"gpus": 2, "train_minutes": 60.0}
 
     metrics.update({
         "accuracy": round(acc, 4),
@@ -179,9 +159,7 @@ else:                                              # RETRAIN
         "trained_on_batch": batch_name,
         "student_id": STUDENT_ID
     })
-
-    metrics["gpus"] = ngpu
-    metrics["train_minutes"] = round((time.time() - t0) / 60, 1)
+    # NOTE: gpus / train_minutes are deliberately NOT overwritten here.
 
 # Save model and metrics for both first training and retraining
 torch.save(base.state_dict(), f"{OUT}/model.pt")
